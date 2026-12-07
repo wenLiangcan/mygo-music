@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/effect"
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/local"
 	"mygo-music/internal/lyrics"
@@ -182,6 +183,7 @@ type app struct {
 	// libs are the sources, the built-in one first, and what the app has of
 	// each. The active one's is embedded: a.mine is what the active source
 	// lists, and what comes back from a goroutine goes to the library it asked.
+	effects []effect.Module // enabled effects in plugin order
 	libs    []*library
 	*library
 	libSig  *ui.Signal[*library]
@@ -441,10 +443,18 @@ func (a *app) makeSources() {
 // them off in the settings, as by hand, it's the built-in one.
 func (a *app) enabledChanged() {
 	a.libs = nil
+	a.effects = nil
 	for _, lib := range a.allLibs {
-		if !slices.Contains(a.settings.DisabledPlugins, lib.id) {
-			a.libs = append(a.libs, lib)
+		if slices.Contains(a.settings.DisabledPlugins, lib.id) {
+			continue
 		}
+		if p := pluginOf(lib); p != nil && len(p.PlaybackEffect()) != 0 {
+			a.effects = append(a.effects, effect.Module{ID: lib.id, Code: p.PlaybackEffect()})
+			if p.Info().Playback == music.PlaybackEffect {
+				continue
+			}
+		}
+		a.libs = append(a.libs, lib)
 	}
 	if len(a.libs) == 0 && len(a.allLibs) > 0 {
 		a.libs = a.allLibs[:1]
@@ -518,7 +528,9 @@ func Run() error {
 		return nil
 	}
 	a := newApp()
-	a.useUpdater(i18n.Resolve(loadSettings().Language, systemLanguages()))
+	if mygo.Updater.Enabled() {
+		a.useUpdater(i18n.Resolve(loadSettings().Language, systemLanguages()))
+	}
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
 		a.settings.applyAppearance()
@@ -543,6 +555,7 @@ func Run() error {
 		a.pl.OnState = a.syncPlayer
 		a.pl.Quiet = func(fn func()) { mygo.RunOnMain(fn) }
 		a.pl.Source = a.sourceByID
+		a.pl.Effects = func() []effect.Module { return a.effects }
 		a.pl.Failed = a.sourceFailed
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }

@@ -305,6 +305,8 @@ const (
 	// PlaybackRemote sources play elsewhere, in their own app, and the app
 	// only tells them what to do.
 	PlaybackRemote Playback = "remote"
+	// PlaybackEffect plugins process another source without adding a library.
+	PlaybackEffect Playback = "effect"
 )
 
 // A Setting is something a plugin asks the listener for, such as an API key.

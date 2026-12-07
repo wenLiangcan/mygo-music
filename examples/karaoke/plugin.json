@@ -1,0 +1,8 @@
+{
+  "id": "karaoke",
+  "name": "Karaoke",
+  "version": "0.1.0",
+  "main": "index.js",
+  "playback": "effect",
+  "playbackEffect": "karaoke.wasm"
+}

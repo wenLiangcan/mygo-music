@@ -2,6 +2,7 @@ package player
 
 import (
 	"errors"
+	"log"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 
+	"mygo-music/internal/effect"
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
@@ -32,6 +34,8 @@ type Player struct {
 	Quiet func(func())
 	// Source finds the source of an ID, or nil if it's gone.
 	Source func(id string) music.Source
+	// Effects snapshots the enabled playback modules on the main thread.
+	Effects func() []effect.Module
 	// Failed, if set, hears that a source said the listener has something to
 	// do first: ErrSignIn or ErrSetup.
 	Failed func(source string, err error)
@@ -720,9 +724,23 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	if p.Quality != nil {
 		quality = p.Quality()
 	}
+	var modules []effect.Module
+	if p.Effects != nil {
+		modules = p.Effects()
+	}
 	pre := p.takeAhead(t, quality)
 	go func() {
 		info, s, err := p.open(src, t, quality, pre)
+		if err == nil {
+			for _, m := range modules {
+				processor, openErr := effect.Open(m, s.SampleRate())
+				if openErr != nil {
+					log.Printf("playback effect %s: %v", m.ID, openErr)
+					continue
+				}
+				s = &effectStream{stream: s, processor: processor}
+			}
+		}
 		p.post(func() {
 			if gen != p.gen {
 				if s != nil {

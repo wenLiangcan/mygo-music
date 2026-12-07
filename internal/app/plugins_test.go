@@ -350,3 +350,27 @@ func TestCommunityFrame(t *testing.T) {
 	settled(tt)
 	saveFrame(t, dir, "community.png", tt.Image())
 }
+
+// An effect can be disabled and re-enabled while a source plugin stays selected.
+func TestKaraokeAlongsideSource(t *testing.T) {
+	a := newTestApp()
+	source := a.library
+	plug, err := plugin.Load("../../examples/karaoke", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib := newLibrary(plug)
+	a.allLibs = append(a.allLibs, lib)
+	a.enabledChanged()
+	if len(a.effects) != 1 || slices.Contains(a.libs, lib) {
+		t.Fatal("effect registration changed the source picker")
+	}
+	a.setPluginEnabled(lib, false)
+	if len(a.effects) != 0 || a.pluginEnabled(lib) {
+		t.Fatal("disabled effect still active")
+	}
+	a.setPluginEnabled(lib, true)
+	if a.library != source || len(a.effects) != 1 || !a.pluginEnabled(lib) {
+		t.Fatal("enabling karaoke changed the source")
+	}
+}

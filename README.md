@@ -2,6 +2,30 @@
 
 A native desktop music player written in Go with [MyGo](https://github.com/egoist/mygo), no WebView. It plays your local files out of the box, and everything else comes from plugins.
 
+## Karaoke build
+
+Build this branch with `go tool mygo build` (on macOS, `go tool mygo build -skip-dmg` builds the app bundle alone). Open **MyGo Music Karaoke**, choose **Plugins → +**, and install the [karaoke plugin folder](examples/karaoke). Start a local track or a track from a streaming source. The Plugins switch controls karaoke for subsequently opened tracks. Reopen the current track to apply a change immediately. Remote playback handled by another player or device bypasses local effects.
+
+The plugin estimates accompaniment from repeating spectra and stereo position in overlapping 2,048-frame windows. Its model adapts to each track and resets on seek. It can leave panned vocals and reverb, and attenuate centered instruments. The bundled module runs offline and requires no separate runtime or model download. Rebuild it with Zig 0.14.1 using `examples/karaoke/dsp/build.sh`.
+
+On an Apple M4 the 3,728-byte module used 640 KiB of guest linear memory. The Go-hosted benchmark took 0.70 ms per 1,024-frame hop (23.2 ms of audio at 44.1 kHz). The decoder initially reads 2,048 frames, then advances one hop at a time. The guest memory figure excludes the host runtime and the player's audio buffers. Reproduce the timing with `go test ./internal/player -run '^$' -bench BenchmarkKaraoke -benchmem`.
+
+On the 50 seven-second MUSDB18 test excerpts, estimated accompaniment improved median waveform SDR by 1.71 dB relative to the untreated mix, improving 39 of 50 excerpts. This compares output to the sum of the decoded drum, bass and other stems over each whole excerpt. [MUSDB18 excerpt dataset](https://zenodo.org/records/3270814)
+
+### Playback effect API
+
+Add `"playbackEffect": "effect.wasm"` to a plugin manifest. Use `"playback": "effect"` for a standalone effect so it stays out of the music-source picker. A source plugin can also provide an effect. Each track gets a fresh chain in enabled plugin order, after decoding and before the output mixer. Local and network decoders share this path.
+
+The WebAssembly module exports linear memory as `memory` and three functions. All samples are little-endian interleaved stereo float32 at the decoder's sample rate.
+
+| Export | Contract |
+| --- | --- |
+| `buffer() -> i32` | Stable byte offset of a writable 16,384-byte buffer. |
+| `reset(sampleRate: i32)` | Clear history at stream start and after each successful seek. |
+| `process()` | Read 2,048 frames and replace the first 1,024 with the processed hop. The next call advances by 1,024 frames. The host pads the final window with silence and emits only real frames. |
+
+The module runs on the decoder worker with no host imports, WASI, or JavaScript callbacks. The host caps module files at 1 MiB, guest linear memory at 8 MiB and processing calls at 100 ms. A failed effect is logged and bypassed for the track. Other effects and the source continue.
+
 ## Features
 
 - Local files (MP3, FLAC, Ogg Vorbis, WAV, and ALAC, FLAC or AAC in .m4a and .aac) with tags, covers and `.lrc` lyrics

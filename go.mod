@@ -11,6 +11,7 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.4.0.20261207093928-763afc089178
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/jfreymuth/oggvorbis v1.0.6
+	github.com/tetratelabs/wazero v1.10.1
 	github.com/tphakala/go-aac v0.7.1
 	golang.org/x/image v0.46.0
 	golang.org/x/text v0.43.0

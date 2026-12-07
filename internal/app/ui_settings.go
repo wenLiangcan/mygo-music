@@ -726,13 +726,18 @@ func setupNotice(lib *library, info music.Info) string {
 }
 
 // pluginEnabled reports whether a plugin is on.
-func (a *app) pluginEnabled(lib *library) bool { return slices.Contains(a.libs, lib) }
+func (a *app) pluginEnabled(lib *library) bool {
+	if lib.src.Info().Playback == music.PlaybackEffect {
+		return !slices.Contains(a.settings.DisabledPlugins, lib.id)
+	}
+	return slices.Contains(a.libs, lib)
+}
 
 // pluginSwitch turns a plugin on or off; the last one on stays.
 func (a *app) pluginSwitch(lib *library) {
 	settingsSwitch("enabled", Tf("Enable %s", lib.name()),
 		func() bool { a.libsRev.Get(); return a.pluginEnabled(lib) },
-		func() bool { a.libsRev.Get(); return a.pluginEnabled(lib) && len(a.libs) == 1 },
+		func() bool { a.libsRev.Get(); return len(a.libs) == 1 && a.libs[0] == lib },
 		func(v bool) { a.setPluginEnabled(lib, v) })
 }
 

@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -125,7 +126,8 @@ func (ps Programs) Allows(dir, command string) bool {
 // Manifest is a plugin's plugin.json.
 type Manifest struct {
 	music.Info
-	Main string `json:"main,omitempty"`
+	Main           string `json:"main,omitempty"`
+	PlaybackEffect string `json:"playbackEffect,omitempty"`
 	// Icon is a picture of the plugin in its folder, PNG, JPEG or WebP, which
 	// the Plugins page shows: square, at least 120 pixels across.
 	Icon string `json:"icon,omitempty"`
@@ -158,6 +160,7 @@ func (e *NeedsNewerApp) Error() string {
 // the next use after it got stuck.
 type Plugin struct {
 	manifest Manifest
+	effect   []byte
 	dir      string // where plugin.json is
 	data     string // the plugin's own data, and ours about it
 	mod      *moejs.Module
@@ -209,6 +212,9 @@ func Load(dir, dataDir string) (*Plugin, error) {
 	if m.Playback == "" {
 		m.Playback = music.PlaybackStream
 	}
+	if m.Playback == music.PlaybackEffect && m.PlaybackEffect == "" {
+		return nil, fmt.Errorf("%s: effect plugin needs playbackEffect", dir)
+	}
 	if m.Main == "" {
 		m.Main = "index.js"
 	}
@@ -246,6 +252,30 @@ func Load(dir, dataDir string) (*Plugin, error) {
 		exports:  map[string]bool{},
 		settings: map[string]string{},
 		storage:  map[string]json.RawMessage{},
+	}
+	if m.PlaybackEffect != "" {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		f, err := root.Open(m.PlaybackEffect)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		const limit = 1 << 20
+		st, err := f.Stat()
+		if err != nil || !st.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s: invalid effect file", dir)
+		}
+		p.effect, err = io.ReadAll(io.LimitReader(f, limit+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(p.effect) == 0 || len(p.effect) > limit {
+			return nil, fmt.Errorf("%s: invalid effect size", dir)
+		}
 	}
 	for _, name := range mod.Exports() {
 		p.exports[name] = true
@@ -700,3 +730,6 @@ func (p *Plugin) SetSetting(key, value string) error {
 var _ music.Source = (*Plugin)(nil)
 var _ music.Recorder = (*Plugin)(nil)
 var _ music.Prompter = (*Plugin)(nil)
+
+// PlaybackEffect returns the immutable DSP module installed with this plugin.
+func (p *Plugin) PlaybackEffect() []byte { return p.effect }
