@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -35,7 +36,9 @@ type Player struct {
 	// Source finds the source of an ID, or nil if it's gone.
 	Source func(id string) music.Source
 	// Effects snapshots the enabled playback modules on the main thread.
-	Effects func() []effect.Module
+	Effects      func() []effect.Module
+	vocalPercent atomic.Int32
+	karaoke      *effectStream
 	// Failed, if set, hears that a source said the listener has something to
 	// do first: ErrSignIn or ErrSetup.
 	Failed func(source string, err error)
@@ -72,7 +75,7 @@ type Player struct {
 	track   *music.Track
 	out     *audio.Player
 	stream  stream
-	watch   *watched // stream, as out plays it
+	watch   *watched      // stream, as out plays it
 	info    *music.Stream // what the current track streams
 	fade    fader
 	gain    float64 // the current track's normalizing gain
@@ -564,6 +567,11 @@ func (p *Player) Seek(t time.Duration) {
 	p.sync()
 }
 
+// HasVocalControl reports whether the loaded track runs the karaoke separator.
+func (p *Player) HasVocalControl() bool { return p.karaoke != nil && !p.karaoke.failed.Load() }
+
+func (p *Player) SetVocalPercent(percent int) { p.vocalPercent.Store(int32(max(0, min(100, percent)))) }
+
 func (p *Player) SetVolume(v float64) {
 	p.volume = v
 	p.applyGain()
@@ -640,6 +648,7 @@ func (p *Player) stop() {
 		out.Pause()
 		time.AfterFunc(100*time.Millisecond, out.Close)
 	}
+	p.karaoke = nil
 	p.out, p.stream, p.watch, p.info, p.remote = nil, nil, nil, nil, nil
 	p.seeking = false
 	p.fade.attach(nil, 1)
@@ -730,6 +739,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	}
 	pre := p.takeAhead(t, quality)
 	go func() {
+		var karaoke *effectStream
 		info, s, err := p.open(src, t, quality, pre)
 		if err == nil {
 			for _, m := range modules {
@@ -738,7 +748,13 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 					log.Printf("playback effect %s: %v", m.ID, openErr)
 					continue
 				}
-				s = &effectStream{stream: s, processor: processor}
+				stage := &effectStream{stream: s, processor: processor}
+				if m.ID == "karaoke" {
+					stage.vocalPercent = &p.vocalPercent
+					stage.previousDry = float32(p.vocalPercent.Load()) / 100
+					karaoke = stage
+				}
+				s = stage
 			}
 		}
 		p.post(func() {
@@ -753,7 +769,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 				p.loadFailed(t.Source, err, at, skipped, dir)
 				return
 			}
-			p.stream, p.info = s, info
+			p.stream, p.info, p.karaoke = s, info, karaoke
 			p.gain = normGain(info)
 			p.watch = &watched{stream: s, now: p.now, ended: func() { p.post(func() {}) }}
 			p.out = audio.NewPlayer(p.watch)

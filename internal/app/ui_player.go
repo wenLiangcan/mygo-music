@@ -614,7 +614,47 @@ func (a *app) playerBar() {
 					a.nowPlaying.Set(true)
 				}
 			})
+			a.vocalControl(p.muted)
 			a.volumeButton(p.text.Alpha(0.75))
 		})
+	})
+}
+
+func (a *app) setVocals(percent float64) {
+	percent = min(100, max(0, math.Round(percent)))
+	a.vocalPercent.Set(percent)
+	if percent > 0 {
+		a.lastVocalPercent = percent
+	}
+	a.pl.SetVocalPercent(int(percent))
+}
+
+func (a *app) vocalControl(color style.Color) {
+	ui.Show(a.ps.vocalsAvailable.Get, func() {
+		open := ui.NewSignal(false)
+		button := iconButton(iconMicrophone, 16, color, T("Vocal mix")).Key("vocal-mix")
+		button.OnClick(func() { open.Set(!open.Peek()) })
+		ui.PopoverBase(button, open, func(panel ui.Element) {
+			panel.Style(style.Width(200), style.Padding(12), style.Gap(9), style.Radius(12),
+				style.Background(popColors.fill), style.BorderWidth(1), style.BorderColor(popColors.edge))
+			ui.Row().Style(style.Align(style.Center)).Children(func() {
+				ui.Text(T("Vocals")).Style(style.TextColor(a.pal.text))
+				ui.Spacer()
+				ui.Text(func() string { return fmt.Sprintf("%.0f%%", a.vocalPercent.Get()) }).Style(style.TextColor(a.pal.muted), style.FontFeatures("tnum"))
+			})
+			ui.StepSlider(a.vocalPercent, 0, 100, 1).Key("vocal-level").Label(T("Vocal level")).OnChange(func() { a.setVocals(a.vocalPercent.Peek()) })
+			ui.Button(func() string {
+				if a.vocalPercent.Get() > 0 {
+					return T("Mute vocals")
+				}
+				return T("Restore vocals")
+			}).OnClick(func() {
+				if a.vocalPercent.Peek() > 0 {
+					a.setVocals(0)
+				} else {
+					a.setVocals(a.lastVocalPercent)
+				}
+			})
+		}, ui.Placement{Side: ui.SideTop, Offset: 6})
 	})
 }

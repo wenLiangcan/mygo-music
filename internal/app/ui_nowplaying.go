@@ -647,6 +647,7 @@ func (a *app) nowPlayingBody(artFn func() *artwork, tintFn, accentFn func() styl
 						a.transportDyn(white, white.Alpha(0.45), accentFn, 28)
 					})
 					a.npRise(ui.Row().Style(style.Justify(style.Center)), 4).Children(func() {
+						a.vocalControl(white.Alpha(0.7))
 						a.volumeSlider(white.Alpha(0.7), white.Alpha(0.18), 180)
 					})
 					ui.Box().Key("under-controls").Style(style.Grow(1), style.Basis(0))

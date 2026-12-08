@@ -79,6 +79,12 @@ func (p *Processor) Reset() error {
 
 // Apply processes the first hop with one hop of lookahead. A trap leaves input intact.
 func (p *Processor) Apply(samples []float32) error {
+	return p.ApplyMix(samples, 0, 0)
+}
+
+// ApplyMix blends the aligned input back into the output. Changes ramp across
+// one hop with the same coefficient for both channels of a frame.
+func (p *Processor) ApplyMix(samples []float32, from, to float32) error {
 	b, ok := p.mem.Read(p.ptr, uint32(4*len(samples)))
 	if !ok {
 		return fmt.Errorf("invalid effect buffer")
@@ -101,8 +107,13 @@ func (p *Processor) Apply(samples []float32) error {
 			return fmt.Errorf("non-finite effect output")
 		}
 	}
+	if from == 1 && to == 1 {
+		return nil
+	}
 	for i := range Samples {
-		samples[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
+		wet := math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
+		dry := from + (to-from)*float32(i/2+1)/(Samples/2)
+		samples[i] = wet*(1-dry) + samples[i]*dry
 	}
 	return nil
 }

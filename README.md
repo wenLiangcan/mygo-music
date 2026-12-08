@@ -4,7 +4,7 @@ A native desktop music player written in Go with [MyGo](https://github.com/egois
 
 ## Karaoke build
 
-Build this branch with `go tool mygo build` (on macOS, `go tool mygo build -skip-dmg` builds the app bundle alone). Open **MyGo Music Karaoke**, choose **Plugins → +**, and install the [karaoke plugin folder](examples/karaoke). Start a local track or a track from a streaming source. The Plugins switch controls karaoke for subsequently opened tracks. Reopen the current track to apply a change immediately. Remote playback handled by another player or device bypasses local effects.
+Build this branch with `go tool mygo build` (on macOS, `go tool mygo build -skip-dmg` builds the app bundle alone). Open **MyGo Music Karaoke**, choose **Plugins → +**, and install the [karaoke plugin folder](examples/karaoke). Start a local track or a track from a streaming source. The Plugins switch controls karaoke for subsequently opened tracks. During playback, click the microphone beside the volume control in the player bar or Now Playing. Set **Vocal level** to 0% for accompaniment, 100% for the original mix, or an intermediate level for guide vocals. **Mute vocals** and **Restore vocals** switch between accompaniment and the last selected nonzero level. Changes become audible as buffered audio plays out. Remote playback handled by another player or device bypasses local effects.
 
 The plugin estimates accompaniment from repeating spectra and stereo position in overlapping 2,048-frame windows. Its model adapts to each track and resets on seek. It can leave panned vocals and reverb, and attenuate centered instruments. The bundled module runs offline and requires no separate runtime or model download. Rebuild it with Zig 0.14.1 using `examples/karaoke/dsp/build.sh`.
 

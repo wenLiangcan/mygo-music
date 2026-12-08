@@ -116,3 +116,49 @@ func BenchmarkKaraoke(b *testing.B) {
 		}
 	}
 }
+
+// Changing the guide vocal level mid-stream blends the original mix with
+// the same aligned accompaniment, at the track's existing playback position.
+func TestLiveVocalMix(t *testing.T) {
+	code, err := os.ReadFile("../../examples/karaoke/karaoke.wasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const hop = effect.Samples
+	levels := []int{0, 100, 100, 45, 45, 0, 0}
+	data := make([]float32, hop*len(levels))
+	for i := range data {
+		data[i] = float32(.4 * math.Sin(float64(i/2)*.11))
+	}
+	makeStream := func() *effectStream {
+		proc, err := effect.Open(effect.Module{ID: "karaoke", Code: code}, 44100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &effectStream{stream: &sliceDecoder{data: data}, processor: proc}
+		t.Cleanup(func() { s.Close() })
+		return s
+	}
+	wet, mixed := makeStream(), makeStream()
+	var pl Player
+	mixed.vocalPercent = &pl.vocalPercent
+	var prev float32
+	for block, level := range levels {
+		pl.SetVocalPercent(level)
+		var accompaniment, got [hop]float32
+		for s, dst := range map[*effectStream][]float32{wet: accompaniment[:], mixed: got[:]} {
+			if n, err := s.Read(dst); n != hop || err != nil {
+				t.Fatalf("read %d: %v", n, err)
+			}
+		}
+		next := float32(level) / 100
+		for i, v := range got {
+			dry := prev + (next-prev)*float32(i/2+1)/(hop/2)
+			want := accompaniment[i]*(1-dry) + data[block*hop+i]*dry
+			if math.Abs(float64(v-want)) > 1e-6 {
+				t.Fatalf("block %d sample %d = %v, want %v", block, i, v, want)
+			}
+		}
+		prev = next
+	}
+}

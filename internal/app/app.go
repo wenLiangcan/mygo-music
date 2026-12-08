@@ -35,6 +35,7 @@ type playerState struct {
 	playing   *ui.Signal[bool]
 	loading   *ui.Signal[bool]
 	ready     *ui.Signal[bool]
+	vocalsAvailable *ui.Signal[bool]
 	err       *ui.Signal[string]
 	shuffle   *ui.Signal[bool]
 	repeat    *ui.Signal[player.RepeatMode]
@@ -67,6 +68,7 @@ func newPlayerState() playerState {
 		playing:   ui.NewSignal(false),
 		loading:   ui.NewSignal(false),
 		ready:     ui.NewSignal(false),
+		vocalsAvailable: ui.NewSignal(false),
 		err:       ui.NewSignal(""),
 		shuffle:   ui.NewSignal(false),
 		repeat:    ui.NewSignal(player.RepeatOff),
@@ -95,6 +97,7 @@ func (a *app) syncPlayer() {
 	ps.playing.Set(pl.Playing())
 	ps.loading.Set(pl.Loading())
 	ps.ready.Set(pl.Ready())
+	ps.vocalsAvailable.Set(pl.HasVocalControl())
 	ps.err.Set(pl.Err())
 	ps.shuffle.Set(pl.Shuffle())
 	ps.repeat.Set(pl.Repeat())
@@ -268,6 +271,8 @@ type app struct {
 	stationAt     *ui.Signal[int]    // which of a few stations their switch has chosen
 
 	volume     *ui.Signal[float64]
+	vocalPercent *ui.Signal[float64]
+	lastVocalPercent float64
 	volumeOpen *ui.Signal[bool] // the volume popover of the player bar shows
 	mutedFrom  float64
 
@@ -339,6 +344,8 @@ func newApp() *app {
 		radioStarting:    ui.NewSignal(""),
 		stationAt:        ui.NewSignal(0),
 		volume:           ui.NewSignal(0.8),
+		vocalPercent: ui.NewSignal(0.0),
+		lastVocalPercent: 100,
 		volumeOpen:       ui.NewSignal(false),
 		underTop:         ui.NewSignal(false),
 		underBottom:      ui.NewSignal(false),
@@ -564,6 +571,7 @@ func Run() error {
 			a.keepSession()
 			a.syncCaptions()
 		}
+		a.setVocals(float64(a.settings.VocalPercent))
 		a.volume.Set(a.settings.Volume)
 		a.pl.SetVolume(a.settings.Volume)
 		a.win = mygo.NewWindow(mygo.WindowOptions{
@@ -626,6 +634,7 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.settings.VocalPercent = int(a.vocalPercent.Peek())
 		a.settings.Volume = a.volume.Peek()
 		a.settings.save()
 		a.saveSession()

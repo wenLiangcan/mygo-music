@@ -2,6 +2,7 @@ package player
 
 import (
 	"log"
+	"sync/atomic"
 
 	"mygo-music/internal/effect"
 )
@@ -11,6 +12,9 @@ import (
 type effectStream struct {
 	stream
 	processor               *effect.Processor
+	vocalPercent            *atomic.Int32
+	previousDry             float32
+	failed                  atomic.Bool
 	buf                     [2 * effect.Samples]float32
 	filled, consumed, ready int
 	end                     error
@@ -20,6 +24,7 @@ func (s *effectStream) disable(err error) {
 	log.Printf("bypassing playback effect %s: %v", s.processor.ID, err)
 	s.processor.Close()
 	s.processor = nil
+	s.failed.Store(true)
 }
 
 func (s *effectStream) Read(dst []float32) (int, error) {
@@ -45,7 +50,13 @@ func (s *effectStream) Read(dst []float32) (int, error) {
 		}
 		clear(s.buf[s.filled:])
 		if s.processor != nil {
-			if err := s.processor.Apply(s.buf[:]); err != nil {
+			var dry float32
+			if s.vocalPercent != nil {
+				dry = float32(s.vocalPercent.Load()) / 100
+			}
+			err := s.processor.ApplyMix(s.buf[:], s.previousDry, dry)
+			s.previousDry = dry
+			if err != nil {
 				s.disable(err)
 			}
 		}
